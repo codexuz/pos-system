@@ -1,0 +1,24 @@
+import { getSession } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { DashboardShell } from "@/components/DashboardShell";
+
+export default async function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await getSession();
+  if (!session) {
+    redirect("/login");
+  }
+
+  return (
+    <DashboardShell
+      userName={session.fullName}
+      userRole={session.role}
+      language={session.language}
+    >
+      {children}
+    </DashboardShell>
+  );
+}
