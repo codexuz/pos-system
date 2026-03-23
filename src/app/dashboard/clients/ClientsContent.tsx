@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Div,
   Title,
@@ -17,74 +18,69 @@ import {
   Spacing,
   Placeholder,
   Avatar,
+  Spinner,
 } from "@vkontakte/vkui";
 import { Icon28UsersOutline, Icon28AddOutline } from "@vkontakte/icons";
+import { createClient } from "@/app/actions/clients";
 
 interface Client {
   id: string;
   fullName: string;
-  phone: string;
-  address: string;
-  notes: string;
+  phone: string | null;
+  address: string | null;
+  notes: string | null;
 }
 
-export function ClientsContent() {
-  const [clients, setClients] = useState<Client[]>([]);
+interface ClientsContentProps {
+  initialClients: Client[];
+}
+
+export function ClientsContent({ initialClients }: ClientsContentProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({ fullName: "", phone: "", address: "", notes: "" });
 
-  const handleAdd = () => {
-    if (!form.fullName) return;
-    setClients((prev) => [...prev, { id: crypto.randomUUID(), ...form }]);
-    setForm({ fullName: "", phone: "", address: "", notes: "" });
-    setModalOpen(false);
-  };
-
-  const filtered = clients.filter(
+  const filtered = initialClients.filter(
     (c) =>
       c.fullName.toLowerCase().includes(search.toLowerCase()) ||
-      c.phone.includes(search)
+      (c.phone && c.phone.includes(search))
   );
+
+  const handleSubmit = (formData: FormData) => {
+    startTransition(async () => {
+      const result = await createClient(formData);
+      if (!result.error) {
+        setModalOpen(false);
+        router.refresh();
+      }
+    });
+  };
 
   const modal = (
     <ModalRoot activeModal={modalOpen ? "add-client" : null} onClose={() => setModalOpen(false)}>
       <ModalPage id="add-client" header={<ModalPageHeader>Add Client</ModalPageHeader>}>
-        <FormLayoutGroup>
-          <FormItem top="Full Name">
-            <Input
-              value={form.fullName}
-              onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-              placeholder="Client name"
-            />
-          </FormItem>
-          <FormItem top="Phone">
-            <Input
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              placeholder="+998 90 123 45 67"
-            />
-          </FormItem>
-          <FormItem top="Address">
-            <Input
-              value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
-              placeholder="Address"
-            />
-          </FormItem>
-          <FormItem top="Notes">
-            <Input
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              placeholder="Additional notes"
-            />
-          </FormItem>
-          <FormItem>
-            <Button size="l" stretched onClick={handleAdd}>
-              Add Client
-            </Button>
-          </FormItem>
-        </FormLayoutGroup>
+        <form action={handleSubmit}>
+          <FormLayoutGroup>
+            <FormItem top="Full Name">
+              <Input name="fullName" placeholder="Client name" required />
+            </FormItem>
+            <FormItem top="Phone">
+              <Input name="phone" placeholder="+998 90 123 45 67" />
+            </FormItem>
+            <FormItem top="Address">
+              <Input name="address" placeholder="Address" />
+            </FormItem>
+            <FormItem top="Notes">
+              <Input name="notes" placeholder="Additional notes" />
+            </FormItem>
+            <FormItem>
+              <Button size="l" stretched type="submit" disabled={isPending}>
+                {isPending ? <Spinner size="s" /> : "Add Client"}
+              </Button>
+            </FormItem>
+          </FormLayoutGroup>
+        </form>
         <Spacing size={16} />
       </ModalPage>
     </ModalRoot>
@@ -93,7 +89,7 @@ export function ClientsContent() {
   return (
     <Div>
       {modal}
-      <Flex align="center" justify="space-between" style={{ marginBottom: 16 }}>
+      <Flex align="center" justify="space-between" style={{ marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
         <Title level="2">Clients</Title>
         <Button before={<Icon28AddOutline />} size="m" onClick={() => setModalOpen(true)}>
           Add Client

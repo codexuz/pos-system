@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Div,
   Title,
@@ -19,133 +20,110 @@ import {
   Textarea,
   Spacing,
   Placeholder,
+  Spinner,
 } from "@vkontakte/vkui";
-import { Icon28CubeBoxOutline, Icon28AddOutline } from "@vkontakte/icons";
+import { Icon28CubeBoxOutline, Icon28AddOutline, Icon28DeleteOutline } from "@vkontakte/icons";
+import { createProduct, deleteProduct } from "@/app/actions/products";
 
 interface Product {
   id: string;
   name: string;
-  description: string;
-  category: string;
+  description: string | null;
+  sku: string | null;
+  barcode: string | null;
   costPrice: string;
   sellingPrice: string;
-  sku: string;
-  unit: string;
+  categoryId: string | null;
+  unitId: string | null;
 }
 
-const defaultCategories = [
-  { label: "Carpets", value: "carpets" },
-  { label: "Furniture", value: "furniture" },
-  { label: "Rugs", value: "rugs" },
-  { label: "Accessories", value: "accessories" },
-];
+interface Category {
+  id: string;
+  name: string;
+}
 
-const defaultUnits = [
-  { label: "Piece (pcs)", value: "pcs" },
-  { label: "Square Meter (m²)", value: "sqm" },
-  { label: "Meter (m)", value: "m" },
-  { label: "Set", value: "set" },
-];
+interface Unit {
+  id: string;
+  name: string;
+  shortName: string;
+}
 
-export function ProductsContent() {
-  const [products, setProducts] = useState<Product[]>([]);
+interface ProductsContentProps {
+  initialProducts: Product[];
+  categories: Category[];
+  units: Unit[];
+}
+
+export function ProductsContent({ initialProducts, categories, units }: ProductsContentProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    name: "",
-    description: "",
-    category: "carpets",
-    costPrice: "",
-    sellingPrice: "",
-    sku: "",
-    unit: "pcs",
-  });
 
-  const handleAddProduct = () => {
-    if (!formData.name || !formData.sellingPrice) return;
-
-    const newProduct: Product = {
-      id: crypto.randomUUID(),
-      ...formData,
-    };
-    setProducts((prev) => [...prev, newProduct]);
-    setFormData({
-      name: "",
-      description: "",
-      category: "carpets",
-      costPrice: "",
-      sellingPrice: "",
-      sku: "",
-      unit: "pcs",
-    });
-    setModalOpen(false);
-  };
-
-  const filteredProducts = products.filter((p) =>
+  const filteredProducts = initialProducts.filter((p) =>
     p.name.toLowerCase().includes(search.toLowerCase())
   );
+
+  const categoryOptions = categories.map((c) => ({ label: c.name, value: c.id }));
+  const unitOptions = units.map((u) => ({ label: `${u.name} (${u.shortName})`, value: u.id }));
+
+  const handleSubmit = (formData: FormData) => {
+    startTransition(async () => {
+      const result = await createProduct(formData);
+      if (!result.error) {
+        setModalOpen(false);
+        router.refresh();
+      }
+    });
+  };
+
+  const handleDelete = (id: string) => {
+    startTransition(async () => {
+      await deleteProduct(id);
+      router.refresh();
+    });
+  };
 
   const modal = (
     <ModalRoot activeModal={modalOpen ? "add-product" : null} onClose={() => setModalOpen(false)}>
       <ModalPage id="add-product" header={<ModalPageHeader>Add Product</ModalPageHeader>}>
-        <FormLayoutGroup>
-          <FormItem top="Product Name">
-            <Input
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="e.g. Persian Silk Carpet"
-            />
-          </FormItem>
-          <FormItem top="Description">
-            <Textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Product description"
-            />
-          </FormItem>
-          <FormItem top="Category">
-            <Select
-              value={formData.category}
-              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-              options={defaultCategories}
-            />
-          </FormItem>
-          <FormItem top="Unit">
-            <Select
-              value={formData.unit}
-              onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-              options={defaultUnits}
-            />
-          </FormItem>
-          <FormItem top="SKU">
-            <Input
-              value={formData.sku}
-              onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-              placeholder="e.g. CRP-001"
-            />
-          </FormItem>
-          <FormItem top="Cost Price">
-            <Input
-              type="number"
-              value={formData.costPrice}
-              onChange={(e) => setFormData({ ...formData, costPrice: e.target.value })}
-              placeholder="0.00"
-            />
-          </FormItem>
-          <FormItem top="Selling Price">
-            <Input
-              type="number"
-              value={formData.sellingPrice}
-              onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
-              placeholder="0.00"
-            />
-          </FormItem>
-          <FormItem>
-            <Button size="l" stretched onClick={handleAddProduct}>
-              Add Product
-            </Button>
-          </FormItem>
-        </FormLayoutGroup>
+        <form action={handleSubmit}>
+          <FormLayoutGroup>
+            <FormItem top="Product Name">
+              <Input name="name" placeholder="e.g. Persian Silk Carpet" required />
+            </FormItem>
+            <FormItem top="Description">
+              <Textarea name="description" placeholder="Product description" />
+            </FormItem>
+            {categoryOptions.length > 0 && (
+              <FormItem top="Category">
+                <Select name="categoryId" options={categoryOptions} placeholder="Select category" />
+              </FormItem>
+            )}
+            {unitOptions.length > 0 && (
+              <FormItem top="Unit">
+                <Select name="unitId" options={unitOptions} placeholder="Select unit" />
+              </FormItem>
+            )}
+            <FormItem top="SKU">
+              <Input name="sku" placeholder="e.g. CRP-001" />
+            </FormItem>
+            <FormItem top="Barcode">
+              <Input name="barcode" placeholder="e.g. 4901234567890" />
+            </FormItem>
+            <FormItem top="Cost Price">
+              <Input type="number" name="costPrice" placeholder="0.00" step="0.01" />
+            </FormItem>
+            <FormItem top="Selling Price">
+              <Input type="number" name="sellingPrice" placeholder="0.00" step="0.01" required />
+            </FormItem>
+            <FormItem>
+              <Button size="l" stretched type="submit" disabled={isPending}>
+                {isPending ? <Spinner size="s" /> : "Add Product"}
+              </Button>
+            </FormItem>
+          </FormLayoutGroup>
+        </form>
         <Spacing size={16} />
       </ModalPage>
     </ModalRoot>
@@ -154,7 +132,7 @@ export function ProductsContent() {
   return (
     <Div>
       {modal}
-      <Flex align="center" justify="space-between" style={{ marginBottom: 16 }}>
+      <Flex align="center" justify="space-between" style={{ marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
         <Title level="2">Products</Title>
         <Button
           before={<Icon28AddOutline />}
@@ -178,7 +156,7 @@ export function ProductsContent() {
               key={product.id}
               title={product.name}
               description={`$${product.sellingPrice}`}
-              caption={`${product.category} · ${product.unit} · SKU: ${product.sku || "N/A"}`}
+              caption={[product.sku && `SKU: ${product.sku}`, product.barcode && `Barcode: ${product.barcode}`].filter(Boolean).join(" · ") || "No SKU"}
             />
           ))}
         </CardGrid>

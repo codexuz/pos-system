@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Div,
   Title,
@@ -18,81 +19,74 @@ import {
   Placeholder,
   Text,
   Header,
+  Spinner,
 } from "@vkontakte/vkui";
 import { Icon28ListAddOutline, Icon28AddOutline } from "@vkontakte/icons";
+import { createExpense } from "@/app/actions/expenses";
 
 interface Expense {
   id: string;
-  amount: number;
-  category: string;
-  description: string;
-  createdAt: string;
+  amount: string;
+  description: string | null;
+  createdAt: Date;
+  expenseCategory: { id: string; name: string } | null;
 }
 
-const expenseCategories = [
-  { label: "Rent", value: "rent" },
-  { label: "Utilities", value: "utilities" },
-  { label: "Salaries", value: "salaries" },
-  { label: "Transport", value: "transport" },
-  { label: "Supplies", value: "supplies" },
-  { label: "Other", value: "other" },
-];
+interface Category {
+  id: string;
+  name: string;
+}
 
-export function ExpensesContent() {
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+interface ExpensesContentProps {
+  initialExpenses: Expense[];
+  categories: Category[];
+}
+
+export function ExpensesContent({ initialExpenses, categories }: ExpensesContentProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({ amount: "", category: "other", description: "" });
 
-  const handleAdd = () => {
-    if (!form.amount) return;
-    setExpenses((prev) => [
-      {
-        id: crypto.randomUUID(),
-        amount: parseFloat(form.amount),
-        category: form.category,
-        description: form.description,
-        createdAt: new Date().toLocaleString(),
-      },
-      ...prev,
-    ]);
-    setForm({ amount: "", category: "other", description: "" });
-    setModalOpen(false);
+  const totalExpenses = initialExpenses.reduce((sum, e) => sum + parseFloat(e.amount), 0);
+
+  const categoryOptions = [
+    { label: "Other", value: "" },
+    ...categories.map((c) => ({ label: c.name, value: c.id })),
+  ];
+
+  const handleSubmit = (formData: FormData) => {
+    startTransition(async () => {
+      const result = await createExpense(formData);
+      if (!result.error) {
+        setModalOpen(false);
+        router.refresh();
+      }
+    });
   };
-
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
 
   const modal = (
     <ModalRoot activeModal={modalOpen ? "add-expense" : null} onClose={() => setModalOpen(false)}>
       <ModalPage id="add-expense" header={<ModalPageHeader>Add Expense</ModalPageHeader>}>
-        <FormLayoutGroup>
-          <FormItem top="Amount">
-            <Input
-              type="number"
-              value={form.amount}
-              onChange={(e) => setForm({ ...form, amount: e.target.value })}
-              placeholder="0.00"
-            />
-          </FormItem>
-          <FormItem top="Category">
-            <Select
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              options={expenseCategories}
-            />
-          </FormItem>
-          <FormItem top="Description">
-            <Input
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="What was this expense for?"
-            />
-          </FormItem>
-          <FormItem>
-            <Button size="l" stretched onClick={handleAdd}>
-              Record Expense
-            </Button>
-          </FormItem>
-        </FormLayoutGroup>
+        <form action={handleSubmit}>
+          <FormLayoutGroup>
+            <FormItem top="Amount">
+              <Input type="number" name="amount" placeholder="0.00" step="0.01" required />
+            </FormItem>
+            {categoryOptions.length > 1 && (
+              <FormItem top="Category">
+                <Select name="categoryId" options={categoryOptions} />
+              </FormItem>
+            )}
+            <FormItem top="Description">
+              <Input name="description" placeholder="What was this expense for?" />
+            </FormItem>
+            <FormItem>
+              <Button size="l" stretched type="submit" disabled={isPending}>
+                {isPending ? <Spinner size="s" /> : "Record Expense"}
+              </Button>
+            </FormItem>
+          </FormLayoutGroup>
+        </form>
         <Spacing size={16} />
       </ModalPage>
     </ModalRoot>
@@ -101,7 +95,7 @@ export function ExpensesContent() {
   return (
     <Div>
       {modal}
-      <Flex align="center" justify="space-between" style={{ marginBottom: 16 }}>
+      <Flex align="center" justify="space-between" style={{ marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
         <Title level="2">Expenses</Title>
         <Button before={<Icon28AddOutline />} size="m" onClick={() => setModalOpen(true)}>
           Add Expense
@@ -110,18 +104,18 @@ export function ExpensesContent() {
 
       <Header size="s">Total: ${totalExpenses.toFixed(2)}</Header>
 
-      {expenses.length === 0 ? (
+      {initialExpenses.length === 0 ? (
         <Placeholder icon={<Icon28ListAddOutline width={56} height={56} />} title="No expenses">
           Record your business expenses here.
         </Placeholder>
       ) : (
-        expenses.map((expense) => (
+        initialExpenses.map((expense) => (
           <SimpleCell
             key={expense.id}
-            after={<Text weight="2">${expense.amount.toFixed(2)}</Text>}
-            subtitle={`${expense.category} · ${expense.createdAt}`}
+            after={<Text weight="2">${expense.amount}</Text>}
+            subtitle={`${expense.expenseCategory?.name || "Other"} · ${new Date(expense.createdAt).toLocaleString()}`}
           >
-            {expense.description || expense.category}
+            {expense.description || expense.expenseCategory?.name || "Expense"}
           </SimpleCell>
         ))
       )}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Div,
   Title,
@@ -8,79 +9,127 @@ import {
   SimpleCell,
   Header,
   Flex,
-  Input,
   FormItem,
   Select,
   Spacing,
   Separator,
   Text,
   Placeholder,
+  Input,
+  Spinner,
 } from "@vkontakte/vkui";
 import {
   Icon28ShoppingCartOutline,
   Icon28AddOutline,
   Icon28DeleteOutline,
 } from "@vkontakte/icons";
+import { createSale } from "@/app/actions/sales";
+
+interface AvailableProduct {
+  id: string;
+  name: string;
+  sellingPrice: string;
+  sku: string | null;
+}
+
+interface AvailableClient {
+  id: string;
+  fullName: string;
+  phone: string | null;
+}
 
 interface CartItem {
-  id: string;
+  productId: string;
   name: string;
   quantity: number;
   unitPrice: number;
-  total: number;
 }
 
-interface Sale {
-  id: string;
-  items: CartItem[];
-  total: number;
-  paymentMethod: string;
-  createdAt: string;
+interface SalesContentProps {
+  initialSales: Array<{
+    id: string;
+    totalAmount: string;
+    discountAmount: string;
+    finalAmount: string;
+    paidAmount: string;
+    paymentStatus: string;
+    notes: string | null;
+    createdAt: Date;
+    items: Array<{ id: string }>;
+    client: { fullName: string } | null;
+    seller: { fullName: string };
+  }>;
+  availableProducts: AvailableProduct[];
+  availableClients: AvailableClient[];
 }
 
-export function SalesContent() {
+export function SalesContent({ initialSales, availableProducts, availableClients }: SalesContentProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [sales, setSales] = useState<Sale[]>([]);
-  const [itemName, setItemName] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState("");
   const [itemQty, setItemQty] = useState("1");
-  const [itemPrice, setItemPrice] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [clientId, setClientId] = useState("");
+  const [discount, setDiscount] = useState("0");
+  const [paidAmount, setPaidAmount] = useState("");
+  const [saleNotes, setSaleNotes] = useState("");
 
   const addToCart = () => {
-    if (!itemName || !itemPrice) return;
+    const product = availableProducts.find((p) => p.id === selectedProduct);
+    if (!product) return;
     const qty = parseFloat(itemQty) || 1;
-    const price = parseFloat(itemPrice);
-    const item: CartItem = {
-      id: crypto.randomUUID(),
-      name: itemName,
-      quantity: qty,
-      unitPrice: price,
-      total: qty * price,
-    };
-    setCart((prev) => [...prev, item]);
-    setItemName("");
+    const price = parseFloat(product.sellingPrice);
+    setCart((prev) => [
+      ...prev,
+      { productId: product.id, name: product.name, quantity: qty, unitPrice: price },
+    ]);
+    setSelectedProduct("");
     setItemQty("1");
-    setItemPrice("");
   };
 
-  const removeFromCart = (id: string) => {
-    setCart((prev) => prev.filter((item) => item.id !== id));
+  const removeFromCart = (index: number) => {
+    setCart((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const cartTotal = cart.reduce((sum, item) => sum + item.total, 0);
+  const cartTotal = cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+  const discountNum = parseFloat(discount) || 0;
+  const finalTotal = cartTotal - discountNum;
+  const paidNum = paidAmount === "" ? finalTotal : parseFloat(paidAmount) || 0;
 
   const completeSale = () => {
     if (cart.length === 0) return;
-    const sale: Sale = {
-      id: crypto.randomUUID(),
-      items: [...cart],
-      total: cartTotal,
-      paymentMethod,
-      createdAt: new Date().toLocaleString(),
-    };
-    setSales((prev) => [sale, ...prev]);
-    setCart([]);
+    startTransition(async () => {
+      const result = await createSale({
+        items: cart,
+        paymentMethod: paymentMethod as "cash" | "card" | "transfer" | "other",
+        clientId: clientId || undefined,
+        discountAmount: discountNum > 0 ? discountNum : undefined,
+        paidAmount: paidNum,
+        notes: saleNotes || undefined,
+      });
+      if (!result.error) {
+        setCart([]);
+        setDiscount("0");
+        setPaidAmount("");
+        setSaleNotes("");
+        router.refresh();
+      }
+    });
   };
+
+  const productOptions = availableProducts.map((p) => ({
+    label: `${p.name} — $${p.sellingPrice}`,
+    value: p.id,
+  }));
+
+  const clientOptions = [
+    { label: "Walk-in Customer", value: "" },
+    ...availableClients.map((c) => ({
+      label: `${c.fullName}${c.phone ? ` (${c.phone})` : ""}`,
+      value: c.id,
+    })),
+  ];
 
   return (
     <Div>
@@ -90,10 +139,11 @@ export function SalesContent() {
 
       <Flex gap={8} style={{ marginBottom: 12, flexWrap: "wrap" }}>
         <FormItem top="Product" style={{ flex: 2, minWidth: 150 }}>
-          <Input
-            value={itemName}
-            onChange={(e) => setItemName(e.target.value)}
-            placeholder="Product name"
+          <Select
+            value={selectedProduct}
+            onChange={(e) => setSelectedProduct(e.target.value)}
+            options={productOptions}
+            placeholder="Select product"
           />
         </FormItem>
         <FormItem top="Qty" style={{ flex: 1, minWidth: 80 }}>
@@ -104,16 +154,8 @@ export function SalesContent() {
             placeholder="1"
           />
         </FormItem>
-        <FormItem top="Price" style={{ flex: 1, minWidth: 100 }}>
-          <Input
-            type="number"
-            value={itemPrice}
-            onChange={(e) => setItemPrice(e.target.value)}
-            placeholder="0.00"
-          />
-        </FormItem>
         <FormItem top="&nbsp;" style={{ flex: 0 }}>
-          <Button before={<Icon28AddOutline />} size="l" onClick={addToCart}>
+          <Button before={<Icon28AddOutline />} size="l" onClick={addToCart} disabled={!selectedProduct}>
             Add
           </Button>
         </FormItem>
@@ -123,33 +165,64 @@ export function SalesContent() {
 
       {cart.length === 0 ? (
         <Placeholder icon={<Icon28ShoppingCartOutline width={48} height={48} />}>
-          Cart is empty. Add items above.
+          Cart is empty. Select a product above.
         </Placeholder>
       ) : (
         <>
-          {cart.map((item) => (
+          {cart.map((item, index) => (
             <SimpleCell
-              key={item.id}
+              key={index}
               after={
                 <Flex align="center" gap={8}>
-                  <Text weight="2">${item.total.toFixed(2)}</Text>
+                  <Text weight="2">${(item.quantity * item.unitPrice).toFixed(2)}</Text>
                   <Button
                     mode="tertiary"
                     before={<Icon28DeleteOutline />}
-                    onClick={() => removeFromCart(item.id)}
+                    onClick={() => removeFromCart(index)}
                   />
                 </Flex>
               }
             >
-              {item.name} × {item.quantity} @ ${item.unitPrice.toFixed(2)}
+              {item.name} x {item.quantity} @ ${item.unitPrice.toFixed(2)}
             </SimpleCell>
           ))}
 
           <Separator />
 
-          <Flex align="center" justify="space-between" style={{ padding: "12px 0" }}>
-            <Title level="3">Total: ${cartTotal.toFixed(2)}</Title>
+          <Flex direction="column" gap={4} style={{ padding: "12px 0" }}>
+            <Flex align="center" justify="space-between">
+              <Text>Subtotal:</Text>
+              <Text weight="2">${cartTotal.toFixed(2)}</Text>
+            </Flex>
+            {discountNum > 0 && (
+              <Flex align="center" justify="space-between">
+                <Text>Discount:</Text>
+                <Text weight="2" style={{ color: "var(--vkui--color_accent_red)" }}>-${discountNum.toFixed(2)}</Text>
+              </Flex>
+            )}
+            <Flex align="center" justify="space-between">
+              <Title level="3">Total:</Title>
+              <Title level="3">${finalTotal.toFixed(2)}</Title>
+            </Flex>
           </Flex>
+
+          <FormItem top="Discount Amount">
+            <Input
+              type="number"
+              value={discount}
+              onChange={(e) => setDiscount(e.target.value)}
+              placeholder="0.00"
+              step="0.01"
+            />
+          </FormItem>
+
+          <FormItem top="Client">
+            <Select
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              options={clientOptions}
+            />
+          </FormItem>
 
           <FormItem top="Payment Method">
             <Select
@@ -164,8 +237,26 @@ export function SalesContent() {
             />
           </FormItem>
 
-          <Button size="l" stretched onClick={completeSale} style={{ marginTop: 8 }}>
-            Complete Sale — ${cartTotal.toFixed(2)}
+          <FormItem top="Amount Paid">
+            <Input
+              type="number"
+              value={paidAmount}
+              onChange={(e) => setPaidAmount(e.target.value)}
+              placeholder={finalTotal.toFixed(2)}
+              step="0.01"
+            />
+          </FormItem>
+
+          <FormItem top="Notes">
+            <Input
+              value={saleNotes}
+              onChange={(e) => setSaleNotes(e.target.value)}
+              placeholder="Sale notes (optional)"
+            />
+          </FormItem>
+
+          <Button size="l" stretched onClick={completeSale} disabled={isPending} style={{ marginTop: 8 }}>
+            {isPending ? <Spinner size="s" /> : `Complete Sale — $${finalTotal.toFixed(2)}`}
           </Button>
         </>
       )}
@@ -173,18 +264,34 @@ export function SalesContent() {
       <Spacing size={24} />
 
       <Header size="s">Recent Sales</Header>
-      {sales.length === 0 ? (
+      {initialSales.length === 0 ? (
         <SimpleCell>No sales recorded yet.</SimpleCell>
       ) : (
-        sales.map((sale) => (
-          <SimpleCell
-            key={sale.id}
-            after={<Text weight="2">${sale.total.toFixed(2)}</Text>}
-            subtitle={`${sale.paymentMethod} · ${sale.items.length} items · ${sale.createdAt}`}
-          >
-            Sale #{sale.id.slice(0, 8)}
-          </SimpleCell>
-        ))
+        initialSales.map((sale) => {
+          const hasDis = parseFloat(sale.discountAmount) > 0;
+          return (
+            <SimpleCell
+              key={sale.id}
+              after={
+                <Flex direction="column" align="end" gap={2}>
+                  <Text weight="2">${sale.finalAmount}</Text>
+                  <Text style={{ fontSize: 12, color: sale.paymentStatus === "paid" ? "var(--vkui--color_accent_green)" : "var(--vkui--color_accent_orange)" }}>
+                    {sale.paymentStatus === "paid" ? "Paid" : `$${sale.paidAmount} paid`}
+                  </Text>
+                </Flex>
+              }
+              subtitle={[
+                `${sale.items.length} items`,
+                hasDis && `disc: $${sale.discountAmount}`,
+                sale.seller?.fullName,
+                new Date(sale.createdAt).toLocaleString(),
+              ].filter(Boolean).join(" · ")}
+            >
+              Sale #{sale.id.slice(0, 8)}
+              {sale.client ? ` — ${sale.client.fullName}` : ""}
+            </SimpleCell>
+          );
+        })
       )}
     </Div>
   );

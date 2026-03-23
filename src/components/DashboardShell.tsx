@@ -28,7 +28,7 @@ import {
   Icon28StatisticsOutline,
   Icon28DoorArrowRightOutline,
   Icon28CubeBoxOutline,
-  Icon28MenuOutline,
+  Icon28MoreHorizontal,
 } from "@vkontakte/icons";
 import { logoutAction } from "@/app/actions/auth";
 
@@ -39,7 +39,7 @@ interface DashboardShellProps {
   language: string;
 }
 
-const navItems = [
+const allNavItems = [
   { href: "/dashboard", icon: Icon28GridLayoutOutline, label: "Dashboard" },
   { href: "/dashboard/products", icon: Icon28CubeBoxOutline, label: "Products" },
   { href: "/dashboard/sales", icon: Icon28ShoppingCartOutline, label: "Sales" },
@@ -51,9 +51,15 @@ const navItems = [
   { href: "/dashboard/settings", icon: Icon28SettingsOutline, label: "Settings" },
 ];
 
+// Bottom nav shows 4 primary items + "More"
+const bottomPrimaryItems = allNavItems.slice(0, 4);
+const bottomMoreItems = allNavItems.slice(4);
+
 export function DashboardShell({ children, userName, userRole }: DashboardShellProps) {
   const pathname = usePathname();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const isMoreActive = bottomMoreItems.some((item) => pathname === item.href);
 
   const sidebar = (
     <Group>
@@ -65,11 +71,10 @@ export function DashboardShell({ children, userName, userRole }: DashboardShellP
         </Text>
       </Flex>
       <Separator />
-      {navItems.map((item) => (
+      {allNavItems.map((item) => (
         <NextLink key={item.href} href={item.href} style={{ textDecoration: "none" }}>
           <Cell
             before={<item.icon />}
-            onClick={() => setSidebarOpen(false)}
             style={{
               backgroundColor: pathname === item.href
                 ? "var(--vkui--color_background_secondary)"
@@ -101,9 +106,6 @@ export function DashboardShell({ children, userName, userRole }: DashboardShellP
         fixed
         width={280}
         maxWidth={280}
-        style={{
-          display: sidebarOpen ? "block" : undefined,
-        }}
         className="desktop-sidebar"
       >
         <Panel>
@@ -115,20 +117,71 @@ export function DashboardShell({ children, userName, userRole }: DashboardShellP
       {/* Main content */}
       <SplitCol animate width="100%" stretchedOnMobile>
         <Panel>
-          <PanelHeader
-            before={
-              <div className="mobile-menu-toggle" onClick={() => setSidebarOpen(!sidebarOpen)}>
-                <Icon28MenuOutline />
-              </div>
-            }
-          >
-            POS System
-          </PanelHeader>
-          <Group style={{ minHeight: "calc(100vh - 56px)" }}>
+          <PanelHeader>POS System</PanelHeader>
+          <Group className="dashboard-content-area" style={{ minHeight: "calc(100vh - 56px)" }}>
             {children}
           </Group>
         </Panel>
       </SplitCol>
+
+      {/* Mobile/tablet bottom navigation */}
+      <nav className="bottom-nav">
+        <div className="bottom-nav-inner">
+          {bottomPrimaryItems.map((item) => (
+            <NextLink
+              key={item.href}
+              href={item.href}
+              className={`bottom-nav-item ${pathname === item.href ? "bottom-nav-item--active" : ""}`}
+              onClick={() => setMoreOpen(false)}
+            >
+              <item.icon />
+              <span>{item.label}</span>
+            </NextLink>
+          ))}
+          <button
+            className={`bottom-nav-item ${isMoreActive ? "bottom-nav-item--active" : ""}`}
+            onClick={() => setMoreOpen((v) => !v)}
+            type="button"
+          >
+            <Icon28MoreHorizontal />
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* More panel overlay */}
+      {moreOpen && (
+        <>
+          <div className="more-panel-overlay" onClick={() => setMoreOpen(false)} />
+          <div className="more-panel">
+            <Group>
+              {bottomMoreItems.map((item) => (
+                <NextLink key={item.href} href={item.href} style={{ textDecoration: "none" }}>
+                  <Cell
+                    before={<item.icon />}
+                    onClick={() => setMoreOpen(false)}
+                    style={{
+                      backgroundColor: pathname === item.href
+                        ? "var(--vkui--color_background_secondary)"
+                        : undefined,
+                    }}
+                  >
+                    {item.label}
+                  </Cell>
+                </NextLink>
+              ))}
+              <Separator />
+              <form action={logoutAction}>
+                <Cell before={<Icon28DoorArrowRightOutline />}>
+                  <Button mode="tertiary" type="submit" stretched align="left">
+                    Logout
+                  </Button>
+                </Cell>
+              </form>
+            </Group>
+          </div>
+        </>
+      )}
     </SplitLayout>
   );
 }

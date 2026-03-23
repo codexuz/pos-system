@@ -12,39 +12,24 @@ import {
 interface DashboardContentProps {
   userName: string;
   userRole: string;
+  stats: {
+    todaySales: number;
+    todayRevenue: string;
+    todayExpenses: string;
+    totalProducts: number;
+    totalClients: number;
+  };
 }
 
-const stats = [
-  {
-    title: "Today's Sales",
-    value: "0",
-    subtitle: "No sales yet",
-  },
-  {
-    title: "Revenue",
-    value: "$0.00",
-    subtitle: "Today's revenue",
-  },
-  {
-    title: "Products",
-    value: "0",
-    subtitle: "Total products",
-  },
-  {
-    title: "Clients",
-    value: "0",
-    subtitle: "Total clients",
-  },
-];
+export function DashboardContent({ userName, stats }: DashboardContentProps) {
+  const statCards = [
+    { title: "Today's Sales", value: String(stats.todaySales), subtitle: "Sales today" },
+    { title: "Revenue", value: `$${stats.todayRevenue}`, subtitle: "Today's revenue" },
+    { title: "Expenses", value: `$${stats.todayExpenses}`, subtitle: "Today's expenses" },
+    { title: "Products", value: String(stats.totalProducts), subtitle: "Total products" },
+    { title: "Clients", value: String(stats.totalClients), subtitle: "Total clients" },
+  ];
 
-const recentActions = [
-  "Welcome to your POS System! Start by adding products.",
-  "Set up your store branches in Settings.",
-  "Add your staff members to manage sales.",
-  "Configure product categories and units.",
-];
-
-export function DashboardContent({ userName }: DashboardContentProps) {
   return (
     <Div>
       <Title level="2" style={{ marginBottom: 16 }}>
@@ -52,7 +37,7 @@ export function DashboardContent({ userName }: DashboardContentProps) {
       </Title>
 
       <CardGrid size="m">
-        {stats.map((stat) => (
+        {statCards.map((stat) => (
           <ContentCard
             key={stat.title}
             overTitle={stat.subtitle}
@@ -66,11 +51,10 @@ export function DashboardContent({ userName }: DashboardContentProps) {
         Getting Started
       </Header>
       <Div>
-        {recentActions.map((action, i) => (
-          <SimpleCell key={i} multiline>
-            {i + 1}. {action}
-          </SimpleCell>
-        ))}
+        <SimpleCell multiline>1. Add your products in the Products section.</SimpleCell>
+        <SimpleCell multiline>2. Set up your store branches in Settings.</SimpleCell>
+        <SimpleCell multiline>3. Add your staff members to manage sales.</SimpleCell>
+        <SimpleCell multiline>4. Start recording sales and tracking payments.</SimpleCell>
       </Div>
     </Div>
   );
